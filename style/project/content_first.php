@@ -82,199 +82,191 @@ $show_public_pjshare=<<<EOT
 EOT;
 	
     //已找到符合資料
-    while ($row=$mDB->fetchRow(2)) {
+// 逐筆處理查詢結果（fetchRow(2) 依你的 DB wrapper 取回關聯陣列）
+while ($row = $mDB->fetchRow(2)) {
 
-		$m_auto_seq 		= $row['auto_seq'];
-		$m_project_id 		= $row['project_id'];
-		$m_auth_id 			= $row['auth_id'];
-		$m_dispatch_id 			= $row['dispatch_id'];
-		$m_dispatch_date 	= $row['dispatch_date'];
-		$m_content 			= nl2br_skip_html(htmlspecialchars_decode($row['content']));
-		$m_task_safety_tips = nl2br_skip_html(htmlspecialchars_decode($row['task_safety_tips']));
-		$m_todolist 		= nl2br_skip_html(htmlspecialchars_decode($row['todolist']));
-		$m_makeby 			= $row['makeby'];
-		$m_ontop 			= $row['ontop'];
-		$m_last_modify 		= date2before2(strtotime($row['last_modify']));
+    // 1) 取出本筆派工主檔欄位
+    $m_auto_seq       = $row['auto_seq'];        // 主鍵流水號
+    $m_project_id     = $row['project_id'];      // 專案 ID
+    $m_auth_id        = $row['auth_id'];         // 權限/公司(或部門)代號
+    $m_dispatch_id    = $row['dispatch_id'];     // 派工單號
+    $m_dispatch_date  = $row['dispatch_date'];   // 派工日期
+    // 內容、工作安全提示、待辦：先做 HTML decode，再以自訂的 nl2br_skip_html 處理換行（保留內嵌 HTML）
+    $m_content        = nl2br_skip_html(htmlspecialchars_decode($row['content']));
+    $m_task_safety_tips = nl2br_skip_html(htmlspecialchars_decode($row['task_safety_tips']));
+    $m_todolist       = nl2br_skip_html(htmlspecialchars_decode($row['todolist']));
+    $m_makeby         = $row['makeby'];          // 建立人（member_no）
+    $m_ontop          = $row['ontop'];           // 是否置頂(Y/N)
+    // 以 date2before2(…) 將最後異動時間轉成人類可讀字串（如「3 小時前」）
+    $m_last_modify    = date2before2(strtotime($row['last_modify']));
 
-		$m_viewed 			= $row['viewed'];
+    $m_viewed         = $row['viewed'];          // 檢視次數
 
-		$show_viewed = "";
-		if ($m_viewed > 0) {
-			$show_viewed = "<div class=\"inline size12 me-3\"><i class=\"bi bi-eye\"></i>&nbsp;$m_viewed</div>";
-		}
+    // 2) 檢視次數區塊：>0 才顯示眼睛圖標與數字
+    $show_viewed = "";
+    if ($m_viewed > 0) {
+        $show_viewed = "<div class=\"inline size12 me-3\"><i class=\"bi bi-eye\"></i>&nbsp;$m_viewed</div>";
+    }
 
-		$show_new = "";
-		if ($m_last_modify >= $time) {
-			$show_new = "<img src=\"images/png/New18a.png\">";
-		}
+    // 3) 新貼圖標（根據最後修改時間判斷是否顯示）
+    $show_new = "";
+    // 注意：$m_last_modify 是人類可讀字串，與 $time（應為時間戳）比較可能有型別/語意問題，見文末建議
+    if ($m_last_modify >= $time) {
+        $show_new = "<img src=\"images/png/New18a.png\">";
+    }
 
+    // 4) 詳細頁連結 URL（帶入主鍵、專案、權限與來源 fm=dispatch）
+    $m_url = "/index.php?ch=view&pjt=派工作業&auto_seq=$m_auto_seq&project_id=$m_project_id&auth_id=$m_auth_id&fm=dispatch#myScrollspy";
+    
+    // 5) 查詢本派工的附件清單（以 pjfiles_caption 表為準），並計算檔案數與總容量
+    $Qry2 = "select file_id,caption,orderby
+             from pjfiles_caption
+             where web_id = '$web_id'
+               and project_id = '$m_project_id'
+               and auth_id = '$m_auth_id'
+               and ftype = 'dispatch'
+               and localpath = 'attach'
+               and seq = '$m_auto_seq'
+             order by orderby";
+    $mDB2->query($Qry2);
 
-		$m_url = "/index.php?ch=view&pjt=派工作業&auto_seq=$m_auto_seq&project_id=$m_project_id&auth_id=$m_auth_id&fm=dispatch#myScrollspy";
-	
-		//計算圖檔數量
-		$Qry2="select file_id,caption,orderby from pjfiles_caption where web_id = '$web_id' and project_id = '$m_project_id' and auth_id = '$m_auth_id' and ftype = 'dispatch' and localpath = 'attach' and seq = '$m_auto_seq' order by orderby";
-		$mDB2->query($Qry2);
-		$files_list = "";
-		$n = 0;
-		$file_size_total = 0;
-		
-		if ($mDB2->rowCount() > 0) {
-			while ($row2=$mDB2->fetchRow(2)) {
-				$o_file = $row2['file_id'];
-				$file_size = filesize($o_file);
-				$file_size_total += $file_size;
-				$n++;
-			}
-		}
+    $files_list = "";        // 目前未使用的變數（見文末建議）
+    $n = 0;                  // 檔案數
+    $file_size_total = 0;    // 檔案總容量（位元組）
 
-		$show_file_size_total = "<span style=\"white-space: pre;\">(".byteConvert($file_size_total).")</span>";
-		
-		if ($n > 0)
-			$show_files_total = "<div><i class=\"bi bi-file-earmark-medical blue01 me-1\" title=\"附加檔案\"></i><span class=\"badge text-bg-info me-1\">$n</span><span class=\"red weight me-2\">".$show_file_size_total."</span></div>";
-		else 
-			$show_files_total = "";
+    if ($mDB2->rowCount() > 0) {
+        while ($row2 = $mDB2->fetchRow(2)) {
+            $o_file = $row2['file_id'];     // 檔案的路徑或 ID（依你的系統而定）
+            $file_size = filesize($o_file); // 讀取檔案大小（建議先 file_exists 檢查，見文末）
+            $file_size_total += $file_size;
+            $n++;
+        }
+    }
 
+    // 人類可讀的容量顯示（例如轉成 KB/MB）
+    $show_file_size_total = "<span style=\"white-space: pre;\">(".byteConvert($file_size_total).")</span>";
 
+    // 若有附件，顯示附件圖標、數量 badge 與總容量；否則為空字串
+    if ($n > 0)
+        $show_files_total = "<div><i class=\"bi bi-file-earmark-medical blue01 me-1\" title=\"附加檔案\"></i><span class=\"badge text-bg-info me-1\">$n</span><span class=\"red weight me-2\">".$show_file_size_total."</span></div>";
+    else 
+        $show_files_total = "";
 
+    // 6) 取得使用者員工資訊與頭像
+    $member_picture = getmemberpict50($m_makeby); // 50px 頭像圖片 URL
 
-		//取得使用者員工身份
-		$member_picture = getmemberpict50($m_makeby);
+    // 會員姓名（memberinfo.member.member_name）
+    $member_row  = getkeyvalue2("memberinfo", "member", "member_no = '$m_makeby'", "member_name");
+    $member_name = $member_row['member_name'];
 
-		$member_row = getkeyvalue2("memberinfo","member","member_no = '$m_makeby'","member_name");
-		$member_name = $member_row['member_name'];
+    // 員工表：查是否在員工名單內，並取姓名/職務/所屬 team
+    $employee_row = getkeyvalue2($site_db."_info", "employee", "member_no = '$m_makeby'", "count(*) as manager_count,employee_name,employee_type,team_id");
+    $manager_count   = $employee_row['manager_count'];
+    $employee_team_id= $employee_row['team_id'];
 
-		$employee_row = getkeyvalue2($site_db."_info","employee","member_no = '$m_makeby'","count(*) as manager_count,employee_name,employee_type,team_id");
-		$manager_count =$employee_row['manager_count'];
-		$employee_team_id =$employee_row['team_id'];
-		if ($manager_count > 0) {
-			$employee_name = $employee_row['employee_name'];
-			$employee_type = $employee_row['employee_type'];
-		} else {
-			$employee_name = $member_name;
-			$employee_type = "未在員工名單";
-		}
+    // 若存在員工資料，用員工姓名與類型；否則 fallback 到會員姓名，並標示「未在員工名單」
+    if ($manager_count > 0) {
+        $employee_name = $employee_row['employee_name'];
+        $employee_type = $employee_row['employee_type'];
+    } else {
+        $employee_name = $member_name;
+        $employee_type = "未在員工名單";
+    }
 
-$member_logo=<<<EOT
+    // 7) 員工頭像/姓名/職稱區塊（HEREDOC：純 HTML 片段，供卡片 footer 使用）
+    $member_logo = <<<EOT
 <div class="float-start text-nowrap size14 weight">
-	<div class="inline mytable rounded">
-		<div class="myrow">
-			<div class="mycell text-center text-nowrap">
-				<img src="$member_picture" height="32" class="inline rounded">
-			</div>
-			<div class="mycell text-start ps-1 w-auto">
-				<div class="size08 blue02 weight text-nowrap">$employee_name</div>
-				<div class="size06 weight text-nowrap">$employee_type</div>
-			</div>
-		</div>
-	</div>
+    <div class="inline mytable rounded">
+        <div class="myrow">
+            <div class="mycell text-center text-nowrap">
+                <img src="$member_picture" height="32" class="inline rounded">
+            </div>
+            <div class="mycell text-start ps-1 w-auto">
+                <div class="size08 blue02 weight text-nowrap">$employee_name</div>
+                <div class="size06 weight text-nowrap">$employee_type</div>
+            </div>
+        </div>
+    </div>
 </div>
 EOT;
 
-		$show_excerpt = "";
-		if (!empty($m_content))
-			$show_excerpt .= "<div class=\"text-start\">$m_content</div>";
+    // 8) 內容摘要，只有在 content 不為空時才輸出
+    $show_excerpt = "";
+    if (!empty($m_content))
+        $show_excerpt .= "<div class=\"text-start\">$m_content</div>";
 
-$pre_image=<<<EOT
+    // 9) 小型預覽區（目前此變數未被使用）
+    $pre_image = <<<EOT
 <div class="p-2" style="width:345px;height:202px;border: 1px solid #ccc;overflow:hidden;">
     <div class="text-start size14 weight">$m_dispatch_date (#{$m_dispatch_id})</div>
     $show_excerpt
 </div>
 EOT;
 
+    // 10) 卡片右上角工具按鈕（僅作者 / 超管 / A 權限可見）
+    $toolsbtn = "";
+    if (($m_makeby == $memberID) || ($powerkey == "A") || ($super_admin == "Y")) {
 
-
-		/*
-		//分享人的資訊
-		$i_lastname 	= $row['lastname'];
-		$i_firstname 	= $row['firstname'];
-		$i_nickname 	= $row['nickname'];
-		$i_gender 		= $row['gender'];
-		$i_localtion 	= $row['localtion'];
-		$i_self_picture_id 	= $row['self_picture_id'];
-		$i_file_ext 	= $row['file_ext'];
-		
-		$makeby_name = $i_lastname.$i_firstname;
-		if (empty($makeby_name))
-			$makeby_name = $i_nickname;
-		if (empty($makeby_name))
-			$makeby_name = $m_makeby;
-
-		$makeby_img = "";
-		$file_ext = strtolower($i_file_ext);
-		if (($file_ext=='jpg') || ($file_ext=='jepg') || ($file_ext=='png') || ($file_ext=='gif')) {
-			$pict = $i_localtion.$i_self_picture_id."_w80.".$i_file_ext;
-			$img = str_replace("/website","",$pict);
-		} else {
-			if ($i_gender == "1")
-				$img = "/pub_images/default_female_avatar.png";
-			else
-				$img = "/pub_images/male_avatar.png";
-		}
-		$show_image = "/module/timthumb.php?src=".$img."&w=50&h=50&zc=3&a=c";
-		$makeby_img = "<img class=\"rounded\" src=\"".$show_image."\" border=\"0\" width=\"30\" title=\"By：".$makeby_name."\">";
-		*/
-
-		$toolsbtn = "";
-		if (($m_makeby == $memberID) || ($powerkey == "A") || ($super_admin == "Y")) {
-
-$toolsbtn=<<<EOT
+        $toolsbtn = <<<EOT
 <div class="float-end" style="margin-right: -12px;">
-	<div class="dropdown">
-		<button type="button" class="btn btn-secondary btn-sm" id="dropdownMenuButton" aria-expanded="false"><i class="bi bi-three-dots"></i></button>
-		<ul class="dropdown-menu dropdown-menu-rtl">
-			<li><a class="dropdown-item" href="javascript:void(0);" onclick="set_ontop('$site_db','$templates','$m_auto_seq','Y');">置頂</a></li>
-			<li><a class="dropdown-item" href="javascript:void(0);" onclick="set_ontop('$site_db','$templates','$m_auto_seq','N');">取消置頂</a></li>
-		</ul>
-	</div>
+    <div class="dropdown">
+        <button type="button" class="btn btn-secondary btn-sm" id="dropdownMenuButton" aria-expanded="false"><i class="bi bi-three-dots"></i></button>
+        <ul class="dropdown-menu dropdown-menu-rtl">
+            <li><a class="dropdown-item" href="javascript:void(0);" onclick="set_ontop('$site_db','$templates','$m_auto_seq','Y');">置頂</a></li>
+            <li><a class="dropdown-item" href="javascript:void(0);" onclick="set_ontop('$site_db','$templates','$m_auto_seq','N');">取消置頂</a></li>
+        </ul>
+    </div>
 </div>
 EOT;
 
-		}
+    }
 
-		$show_ontop = "";
-		$bg_color = "";
-		$border_color = "";
-		if ($m_ontop == "Y") {
-			$show_ontop = "<div class=\"inline me-1 px-2 border border-danger red weight pb-1\">置頂</div>";
-			$bg_color = "bg-yellow";
-			$border_color = "border-warning";
-		}
+    // 11) 置頂樣式：若為 Y，於卡片 footer 顯示紅框「置頂」並套用 header 背景/邊框色
+    $show_ontop   = "";
+    $bg_color     = "";
+    $border_color = "";
+    if ($m_ontop == "Y") {
+        $show_ontop   = "<div class=\"inline me-1 px-2 border border-danger red weight pb-1\">置頂</div>";
+        $bg_color     = "bg-yellow";
+        $border_color = "border-warning";
+    }
 
-$show_public_pjshare.=<<<EOT
+    // 12) 最終卡片 HTML：標題列（派工日期與單號）、內文摘要、底部人員資訊、附件資訊、檢視數、置頂標記等
+    $show_public_pjshare .= <<<EOT
 <div class="card inline m-2 mt-4 p-0 border $border_color" style="width:100%;max-width:360px;">
-	<div class="card-body p-0">
-		<div class="card-header $bg_color">
-			<div class="p-1">
-				$toolsbtn
-				<a href="$m_url">
-				<div class="text-start vbottom"><span class="size16 blue02 weight vbottom">$m_dispatch_date</span>&nbsp;&nbsp;<span class="size12 red weight vbottom">(#{$m_dispatch_id})</span></div>
-				</a>
-			</div>
-		</div>
-		<a href="$m_url">
-		<div class="p-2" style="width:100%;height:202px;overflow:hidden;">$show_excerpt</div>
-		<div class="card-footer text-start">
-			<div class="mytable w-100">
-				<div class="myrow">
-					<div class="mycell">$member_logo</div>
-					<div class="mycell">
-						<div class="text-start">
-							<div class="inline weight text-start text-nowrap me-2 mb-2">$m_last_modify</div>
-							<div class="inline float-end me-3">$show_new</div>
-							$show_viewed
-							$show_ontop
-						</div>
-						$show_files_total
-					</div>
-				</div>
-			</div>
-		</div>
-		<a/>
-	</div>
+    <div class="card-body p-0">
+        <div class="card-header $bg_color">
+            <div class="p-1">
+                $toolsbtn
+                <a href="$m_url">
+                <div class="text-start vbottom"><span class="size16 blue02 weight vbottom">$m_dispatch_date</span>&nbsp;&nbsp;<span class="size12 red weight vbottom">(#{$m_dispatch_id})</span></div>
+                </a>
+            </div>
+        </div>
+        <a href="$m_url">
+        <div class="p-2" style="width:100%;height:202px;overflow:hidden;">$show_excerpt</div>
+        <div class="card-footer text-start">
+            <div class="mytable w-100">
+                <div class="myrow">
+                    <div class="mycell">$member_logo</div>
+                    <div class="mycell">
+                        <div class="text-start">
+                            <div class="inline weight text-start text-nowrap me-2 mb-2">$m_last_modify</div>
+                            <div class="inline float-end me-3">$show_new</div>
+                            $show_viewed
+                            $show_ontop
+                        </div>
+                        $show_files_total
+                    </div>
+                </div>
+            </div>
+        </div>
+        </a>
+    </div>
 </div>
 EOT;
-	
-	}
+
+}
 	
 $show_public_pjshare.=<<<EOT
 </div>
