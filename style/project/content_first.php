@@ -57,29 +57,45 @@ $mDB2 = new MywebDB();
 // AND not (content = '') AND posted = 'Y'
 // ORDER BY a.ontop DESC,a.dispatch_date DESC";
 
-
-// 抓今天的公告
+$dispatch_date = isset($_GET['dispatch_date']) ? $_GET['dispatch_date'] : date('Y-m-d');
+// 抓當天公告
 $Qry = "SELECT a.*, b.employee_name, b.employee_type
-FROM dispatch a
-LEFT JOIN employee b ON b.member_no = a.makeby
-WHERE a.dispatch_date = CURDATE()
-  AND a.content <> ''
-  AND a.posted = 'Y'
-ORDER BY a.ontop DESC, a.dispatch_date DESC;";
-
+    FROM dispatch a
+    LEFT JOIN employee b ON b.member_no = a.makeby
+    WHERE a.dispatch_date = '$dispatch_date'
+      AND a.content <> ''
+      AND a.posted = 'Y'
+    ORDER BY a.ontop DESC, a.dispatch_date DESC
+";
 $mDB->query($Qry);
 
+$prev_day = date('Y-m-d', strtotime($dispatch_date . ' -1 day'));
+$next_day = date('Y-m-d', strtotime($dispatch_date . ' +1 day'));
+$today    = date('Y-m-d');
+
+$button = <<<EOT
+<!-- 上下頁按鈕 -->
+<div class="d-flex justify-content-between my-3">
+    <a href="?dispatch_date=$prev_day" class="btn btn-outline-primary">&laquo; 前一天</a>
+    <a href="?dispatch_date=$today" class="btn btn-outline-success">今天</a>
+    <a href="?dispatch_date=$next_day" class="btn btn-outline-primary">後一天 &raquo;</a>
+</div>
+EOT;
 $show_public_pjshare = "";
 
-if ($mDB->rowCount() > 0) {
 
 $show_public_pjshare=<<<EOT
 <div class="mx-auto pt-3 text-center" style="width:100%;max-width:1800px;margin-bottom:-20px;">
 	<div class="size24 weight text-center" style="margin-bottom:-15px;">$show_share_title</div>
+    
 	<hr class="style_a"></hr>
+    $button
+    <br></br>
 </div>
 <div class="mx-auto text-center" style="width:100%;">
 EOT;
+
+if ($mDB->rowCount() > 0) {
 	
     //已找到符合資料
 // 逐筆處理查詢結果（fetchRow(2) 依你的 DB wrapper 取回關聯陣列）
@@ -272,6 +288,12 @@ $show_public_pjshare.=<<<EOT
 </div>
 EOT;
 	
+}else{
+    // 無符合資料
+    $show_public_pjshare .= "
+    <div class=\"alert alert-warning text-center fw-bold shadow-sm rounded-3 p-4 my-3\" style=\"font-size:16px;\">
+        📢 目前無任何公告資料！
+    </div>";
 }
 
 
