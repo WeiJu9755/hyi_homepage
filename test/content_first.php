@@ -69,36 +69,37 @@ $Qry = "SELECT a.*, b.employee_name, b.employee_type
 ";
 $mDB->query($Qry);
 
-$prev_day = date('Y-m-d', strtotime($dispatch_date . ' -1 day'));
-$next_day = date('Y-m-d', strtotime($dispatch_date . ' +1 day'));
-$today    = date('Y-m-d');
-
-$button = <<<EOT
-<!-- 上下頁按鈕 -->
-<div class="d-flex justify-content-between my-3">
-    <a href="?dispatch_date=$prev_day" class="btn btn-outline-primary">&laquo; 前一天</a>
-    <a href="?dispatch_date=$today" class="btn btn-outline-success">今天</a>
-    <a href="?dispatch_date=$next_day" class="btn btn-outline-primary">後一天 &raquo;</a>
-</div>
-EOT;
 $show_public_pjshare = "";
 $show_test = "";
 
 $show_test =<<<EOT
+<div class="mx-auto pt-3 text-center" style="width:100%;max-width:1800px;margin-bottom:-20px;">
+  <div class="size24 weight text-center" style="margin-bottom:-15px;">$show_share_title</div>
+	
+
 <div class="container my-4">
-  <button id="loadData" class="btn btn-primary">測試</button>
+  <div class="d-flex justify-content-center align-items-center my-3">
+    <div class="btn-group" role="group" aria-label="Date navigation">
+      <button type="button" class="btn btn-outline-primary" id="btn-prev">« 前一天</button>
+      <button type="button" class="btn btn-outline-success" id="btn-today">今天</button>
+      <button type="button" class="btn btn-outline-primary" id="btn-next">後一天 »</button>
+    </div>
+    <div id="loading" class="ms-3" style="display:none;">
+      <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+      <span class="ms-1">載入中…</span>
+    </div>
+  </div>
+
   <div id="show_public_pjshare"></div>
+</div>
 </div>
 EOT;
 
 
 $show_public_pjshare=<<<EOT
 <div class="mx-auto pt-3 text-center" style="width:100%;max-width:1800px;margin-bottom:-20px;">
-	<div class="size24 weight text-center" style="margin-bottom:-15px;">$show_share_title</div>
-    
-	<hr class="style_a"></hr>
-    $button
-    <br></br>
+  <div class="size24 weight text-center" style="margin-bottom:-15px;">$show_share_title</div>
+	
 </div>
 <div class="mx-auto text-center" style="width:100%;">
 EOT;
@@ -468,7 +469,8 @@ $shortcuts
 
 
 <div class="w-100 pb-5">
-	$show_public_pjshare
+	<!--$show_public_pjshare -->
+  $show_test 
 </div>
 
 
@@ -655,188 +657,206 @@ var set_ontop = function(site_db,templates,auto_seq,check) {
 	);
 };
 
+// 進頁就載入今天（offset=0）
+let currentOffset = 0;
+
 $(function () {
-  $("#loadData").on("click", function () {
-    $.ajax({
-      url: "/smarty/templates/$site_db/$templates/style/project/ajax_content_first.php",
-      method: "GET",
-      dataType: "json",
-      success: function (res) {
-        if (!res.data || res.data.length === 0) {
-          console.warn("回傳資料為空或沒有 data");
-          $("#show_public_pjshare").empty().append(
-            '<div class="text-muted p-3">目前沒有資料</div>'
-          );
-          return;
+  bindButtons();
+  loadDispatch(0);
+});
+
+function bindButtons() {
+  $("#btn-prev").on("click", function () {
+    currentOffset -= 1;
+    loadDispatch(currentOffset);
+  });
+
+  $("#btn-today").on("click", function () {
+    currentOffset = 0;
+    loadDispatch(0);
+  });
+
+  $("#btn-next").on("click", function () {
+    currentOffset += 1;
+    loadDispatch(currentOffset);
+  });
+}
+
+function setLoading(isLoading) {
+  $("#loading").toggle(isLoading);
+  $("#btn-prev, #btn-today, #btn-next").prop("disabled", isLoading);
+}
+
+function loadDispatch(dayOffset) {
+  setLoading(true);
+
+  $.ajax({
+    url: "/smarty/templates/$site_db/$templates/style/project/ajax_content_first.php",
+    method: "GET",
+    dataType: "json",
+    data: { dispatch_date: dayOffset }, // 以「今天」為基準的相對天數，可正可負
+    success: function (res) {
+      console.log("實際查詢日期：", res.query_date, "offset：", res.offset,);
+
+
+          // 空資料
+      if (!res || !res.data || res.data.length === 0) {
+        $("#show_public_pjshare").empty()
+          .append('<div class="text-muted p-3 fs-5 fw-bold">目前沒有資料!</div>');
+        return;
+      }
+
+      // 清空容器
+      $("#show_public_pjshare").empty();
+
+      // 逐筆渲染
+      res.data.forEach(function (aData) {
+        const m_auto_seq                       = aData[0]  || "";
+        const m_project_id                     = aData[1]  || "";
+        const m_auth_id                        = aData[2]  || "";
+        const m_dispatch_id                    = aData[3]  || "";
+        const m_dispatch_date                  = aData[4]  || "";
+        const m_content                        = aData[5]  || "";
+        const m_task_safety_tips               = aData[6]  || "";
+        const m_todolist                       = aData[7]  || "";
+        const m_makeby                         = aData[8]  || "";
+        const m_ontop                          = aData[9]  || "";
+        const m_last_modify                    = aData[10] || "";
+        const m_viewed                         = aData[11] || "";
+        const n                                = aData[12] || "";
+        const file_size_total                  = aData[13] || "";
+        const member_picture                   = aData[14] || "";
+        const employee_name                    = aData[15] || "";
+        const employee_type                    = aData[16] || "";
+        const employee_team_id                 = aData[17] || "";
+        const Qry                              = aData[18] || "";
+        const show_new                         = aData[19] || "";
+        const contract_abbreviation            = aData[20] || "";
+
+
+
+
+        // 目標 URL
+        let m_url = "";
+        if (m_auto_seq && m_project_id && m_auth_id) {
+          m_url = "/index.php?ch=view&pjt=派工作業"
+                + "&auto_seq="   + encodeURIComponent(m_auto_seq)
+                + "&project_id=" + encodeURIComponent(m_project_id)
+                + "&auth_id="    + encodeURIComponent(m_auth_id)
+                + "&fm=dispatch#myScrollspy";
         }
 
-        // 先清空容器
-        $("#show_public_pjshare").empty();
+        // 附件顯示
+        var show_file_size_total = file_size_total
+          ? '<span style="white-space: pre;">' + file_size_total + '</span>'
+          : '';
 
-        // 逐筆處理
-        res.data.forEach(function (aData, idx) {
-          const m_auto_seq        = aData[0]  || "";
-          const m_project_id      = aData[1]  || "";
-          const m_auth_id         = aData[2]  || "";
-          const m_dispatch_id     = aData[4]  || "";
-          const m_dispatch_date   = aData[5]  || "";
-          const m_content         = aData[6]  || "";
-          const m_task_safety_tips= aData[7]  || "";
-          const m_todolist        = aData[8]  || "";
-          const m_makeby          = aData[9]  || "";
-          const m_ontop           = aData[10] || ""; // 可能是 'Y' / 'N' 或 1 / 0
-          const m_last_modify     = aData[11] || "";
-          const m_viewed          = aData[12] || ""; // 檢視次數
-          const n                 = aData[13] || "";
-          const file_size_total   = aData[14] || "";
-          const member_picture    = aData[15] || "";
-          const employee_name     = aData[16] || "";
-          const employee_type     = aData[17] || "";
-          const employee_team_id  = aData[18] || "";
+        var show_files_total = (parseInt(n, 10) > 0)
+          ? '<div>'
+              + '<i class="bi bi-file-earmark-medical blue01 me-1" title="附加檔案"></i>'
+              + '<span class="badge text-bg-info me-1">' + n + '</span>'
+              + '<span class="red weight me-2">' + show_file_size_total + '</span>'
+            + '</div>'
+          : '';
 
-          let m_url = "";
-          let show_file_size_total = "";
-          let show_files_total = "";
-          let member_logo = "";
-          let show_excerpt = "";
+        // 人員頭像/姓名/職務
+        var member_logo = '';
+        if (member_picture && employee_name && employee_type) {
+          member_logo =
+            '<div class="float-start text-nowrap size14 weight">'
+              + '<div class="inline mytable rounded">'
+                + '<div class="myrow">'
+                  + '<div class="mycell text-center text-nowrap">'
+                    + '<img src="' + member_picture + '" height="32" class="inline rounded" alt="member" />'
+                  + '</div>'
+                  + '<div class="mycell text-start ps-1 w-auto">'
+                    + '<div class="size08 blue02 weight text-nowrap">' + employee_name + '</div>'
+                    + '<div class="size06 weight text-nowrap">' + employee_type + '</div>'
+                  + '</div>'
+                + '</div>'
+              + '</div>'
+            + '</div>';
+        }
 
-          // 額外：補齊 show_viewed / show_ontop（避免未定義）
-          const show_viewed = m_viewed
-            ? `<div class="inline size12 me-3"><i class="bi bi-eye"></i>&nbsp;${m_viewed}</div>`
-            : "";
-          const show_ontop = (m_ontop === "Y" || m_ontop === 1)
-            ? `<span class="badge text-bg-warning align-middle">置頂</span>`
-            : "";
+        // 內容摘要 / 檢視次數 / 置頂
+        var show_excerpt = m_content ? '<div class="text-start">' + m_content + '</div>' : '';
+        var show_viewed = m_viewed
+          ? '<div class="inline size12 me-3"><i class="bi bi-eye"></i>&nbsp;' + m_viewed + '</div>'
+          : '';
+        var show_ontop = "";
+        var bg_color        = "";
+        var border_color    = "";
+        if (m_ontop == "Y") {
+          show_ontop = '<div class=\"inline me-1 px-2 border border-danger red weight pb-1\">置頂</div>';
+          bg_color        = "bg-yellow";
+          border_color    = "border-primary";
+        }
 
-          if (m_auto_seq && m_project_id && m_auth_id) {
-            m_url = "/index.php?ch=view&pjt=派工作業"
-                  + "&auto_seq=" + m_auto_seq
-                  + "&project_id=" + m_project_id
-                  + "&auth_id=" + m_auth_id
-                  + "&fm=dispatch#myScrollspy";
-          }
+var new_label = "";
+if (show_new == "Y") {
+  new_label = '<img src="images/png/New18a.png">'+'<span class="inline weight text-start text-nowrap me-2 mb-2">' + m_dispatch_date + '</span>';
+}
 
-          if (file_size_total) {
-            show_file_size_total = `<span style="white-space: pre;">${file_size_total}</span>`;
-          }
+var cardHtml =
+  '<div class="card inline m-2 mt-4 p-0 border ' + border_color + '" style="width:100%;max-width:360px;">'
++ '  <div class="card-body p-0">'
++ '    <div class="card-header ' + bg_color + '">'
++ '      <div class="p-1">'
++ '        <a href="' + m_url + '">'
++ '          <div class="text-start vbottom">'
++ '            <span class="size16 blue02 weight vbottom">' + contract_abbreviation + '</span>'
 
-          if (n > 0) {
-            show_files_total =
-              `<div>
-                 <i class="bi bi-file-earmark-medical blue01 me-1" title="附加檔案"></i>
-                 <span class="badge text-bg-info me-1">${n}</span>
-                 <span class="red weight me-2">${show_file_size_total}</span>
-               </div>`;
-          } else {
-            show_files_total = "";
-          }
++ '            &nbsp;&nbsp;'
++ '            <span class="size12 red weight vbottom">(#' + m_dispatch_id + ')</span>'
++ '          </div>'
++ '        </a>'
++ '      </div>'
++ '    </div>'
++ '    <a href="' + m_url + '">'
++ '      <div class="p-2" style="width:100%;height:202px;overflow:hidden;">'
++           show_excerpt
++ '      </div>'
++ '      <div class="card-footer text-start">'
++ '        <div class="mytable w-100">'
++ '          <div class="myrow">'
++ '            <div class="mycell">'
++                 member_logo
++ '            </div>'
++ '            <div class="mycell">'
++ '              <div class="text-start">'
++ '                <div class="inline weight text-start text-nowrap me-2 mb-2">'
++                   m_last_modify
++ '                </div>'
++ '                <div class="inline float-end me-3">'
++                   new_label
++ '                </div>'
++                   show_viewed
++                   show_ontop
++ '              </div>'
++                 show_files_total
++ '            </div>'
++ '          </div>'
++ '        </div>'
++ '      </div>'
++ '    </a>'
++ '  </div>'
++ '</div>';
 
-          if (member_picture && employee_name && employee_type) {
-            member_logo =
-              '<div class="float-start text-nowrap size14 weight">' +
-                '<div class="inline mytable rounded">' +
-                  '<div class="myrow">' +
-                    '<div class="mycell text-center text-nowrap">' +
-                      '<img src="' + member_picture + '" height="32" class="inline rounded">' +
-                    '</div>' +
-                    '<div class="mycell text-start ps-1 w-auto">' +
-                      '<div class="size08 blue02 weight text-nowrap">' + employee_name + '</div>' +
-                      '<div class="size06 weight text-nowrap">' + employee_type + '</div>' +
-                    '</div>' +
-                  '</div>' +
-                '</div>' +
-              '</div>';
-          } else {
-            member_logo = "";
-          }
+        $("#show_public_pjshare").append(cardHtml);
 
-          if (m_content) {
-            show_excerpt = `<div class="text-start">${m_content}</div>`;
-          } else {
-            show_excerpt = "";
-          }
-
-          // （可選）縮圖預覽區塊，未放入卡片中，如需可塞到下方卡片的內容內
-          const pre_image =
-            '<div class="p-2" style="width:345px;height:202px;border: 1px solid #ccc;overflow:hidden;">' +
-              '<div class="text-start size14 weight">' + m_dispatch_date + ' (#' + m_dispatch_id + ')</div>' +
-              show_excerpt +
-            '</div>';
-
-          // 卡片 HTML（模板字串）
-          const show_public_pjshare = `
-<div class="card inline m-2 mt-4 p-0 border" style="width:100%;max-width:360px;">
-  <div class="card-body p-0">
-    <div class="card-header">
-      <div class="p-1">
-        <a href="${m_url}">
-          <div class="text-start vbottom">
-            <span class="size16 blue02 weight vbottom">${m_dispatch_date}</span>
-            &nbsp;&nbsp;
-            <span class="size12 red weight vbottom">(#${m_dispatch_id})</span>
-          </div>
-        </a>
-      </div>
-    </div>
-    <a href="${m_url}">
-      <div class="p-2" style="width:100%;height:202px;overflow:hidden;">
-        ${show_excerpt}
-      </div>
-      <div class="card-footer text-start">
-        <div class="mytable w-100">
-          <div class="myrow">
-            <div class="mycell">
-              ${member_logo}
-            </div>
-            <div class="mycell">
-              <div class="text-start">
-                <div class="inline weight text-start text-nowrap me-2 mb-2">
-                  ${m_last_modify}
-                </div>
-                ${show_viewed}
-                ${show_ontop}
-              </div>
-              ${show_files_total}
-            </div>
-          </div>
-        </div>
-      </div>
-    </a>
-  </div>
-</div>`;
-
-          // 逐筆 append 到容器
-          $("#show_public_pjshare").append(show_public_pjshare);
-
-          // Debug（保留你原本的）
-          console.log('m_auto_seq:', m_auto_seq);
-          console.log('m_project_id:', m_project_id);
-          console.log('m_auth_id:', m_auth_id);
-          console.log('m_url:', m_url);
-          console.log('m_dispatch_id:', m_dispatch_id);
-          console.log('m_dispatch_date:', m_dispatch_date);
-          console.log('m_content:', m_content);
-          console.log('m_task_safety_tips:', m_task_safety_tips);
-          console.log('m_todolist:', m_todolist);
-          console.log('m_makeby:', m_makeby);
-          console.log('m_ontop:', m_ontop);
-          console.log('m_last_modify:', m_last_modify);
-          console.log('m_viewed:', m_viewed);
-          console.log('n:', n);
-          console.log('file_size_total:', file_size_total);
-          console.log('member_logo:', member_logo);
-          console.log('pre_image:', pre_image);
-        });
-      },
-      error: function (xhr, status, error) {
-        console.error("Ajax 發生錯誤：", error);
-        $("#show_public_pjshare").empty().append(
-          '<div class="text-danger p-3">載入失敗，請稍後再試。</div>'
-        );
-      }
-    });
+      });
+    },
+    error: function (xhr, status, error) {
+      console.error("Ajax 發生錯誤：", error);
+      $("#show_public_pjshare")
+        .empty()
+        .append('<div class="text-danger p-3">載入失敗，請稍後再試。</div>');
+    },
+    complete: function () {
+      setLoading(false);
+    }
   });
-});
+}
 </script>
 
 

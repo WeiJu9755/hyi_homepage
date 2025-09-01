@@ -8,47 +8,57 @@ header('Content-Type: application/json; charset=utf-8');
 $site_db = "eshop";
 
 
+
 //載入公用函數
 @include_once '/website/include/pub_function.php';
 
 @include_once("/website/class/".$site_db."_info_class.php");
 
 
-$mDB = "";
-$mDB = new MywebDB();
-
-$mDB2 = "";
+$mDB  = new MywebDB();
 $mDB2 = new MywebDB();
 
+// 相對天數（可為負，可為正），預設 0=今天
+$offset = isset($_GET['dispatch_date']) ? intval($_GET['dispatch_date']) : 0;
 
+$today = new DateTime('today');
+if ($offset !== 0) {
+    // PHP 支援 "+2 day" / "-3 day"
+    $sign = ($offset > 0) ? '+' : '';
+    $today->modify($sign . $offset . ' day');
+}
+$get_dispatch_date = $today->format('Y-m-d');
 
-$Qry = "SELECT a.*, b.employee_name, b.employee_type
+$Qry = "SELECT a.*,c.contract_abbreviation, b.employee_name, b.employee_type
 FROM dispatch a
 LEFT JOIN employee b ON b.member_no = a.makeby
-WHERE a.dispatch_date = '2025-08-26'
+LEFT JOIN contract c ON c.contract_id = a.contract_id
+WHERE DATE(a.dispatch_date) = '$get_dispatch_date'
   AND a.content <> ''
   AND a.posted = 'Y'
 ORDER BY a.ontop DESC, a.dispatch_date DESC;";
-$Res = $mDB->Query($Qry);
+$mDB->query($Qry);
+
+
 
 $retval = array();
 
 while($row = $mDB->fetchRow(2)) {
-	$m_auto_seq       = $row['auto_seq'];        // 主鍵流水號
-    $m_project_id     = $row['project_id'];      // 專案 ID
-    $m_auth_id        = $row['auth_id'];         // 權限/公司(或部門)代號
-    $m_dispatch_id    = $row['dispatch_id'];     // 派工單號
-    $m_dispatch_date  = $row['dispatch_date'];   // 派工日期
+	$m_auto_seq             = $row['auto_seq'];        // 主鍵流水號
+    $m_project_id           = $row['project_id'];      // 專案 ID
+    $m_auth_id              = $row['auth_id'];         // 權限/公司(或部門)代號
+    $m_dispatch_id          = $row['dispatch_id'];     // 派工單號
+    $m_dispatch_date        = $row['dispatch_date'];   // 派工日期
     // 內容、工作安全提示、待辦：先做 HTML decode，再以自訂的 nl2br_skip_html 處理換行（保留內嵌 HTML）
-    $m_content        = nl2br_skip_html(htmlspecialchars_decode($row['content']));
-    $m_task_safety_tips = nl2br_skip_html(htmlspecialchars_decode($row['task_safety_tips']));
-    $m_todolist       = nl2br_skip_html(htmlspecialchars_decode($row['todolist']));
-    $m_makeby         = $row['makeby'];          // 建立人（member_no）
-    $m_ontop          = $row['ontop'];           // 是否置頂(Y/N)
-    // 以 date2before2(…) 將最後異動時間轉成人類可讀字串（如「3 小時前」）
-    $m_last_modify    = date2before2(strtotime($row['last_modify']));
-
-    $m_viewed         = $row['viewed'];          // 檢視次數
+    $m_content              = nl2br_skip_html(htmlspecialchars_decode($row['content']));
+    $m_task_safety_tips     = nl2br_skip_html(htmlspecialchars_decode($row['task_safety_tips']));
+    $m_todolist             = nl2br_skip_html(htmlspecialchars_decode($row['todolist']));
+    $m_makeby               = $row['makeby'];          // 建立人（member_no）
+    $m_ontop                = $row['ontop'];           // 是否置頂(Y/N)
+    $m_last_modify          = date2before2(strtotime($row['last_modify']));
+    $show_new               = strtotime($row['last_modify']) > strtotime('-1 day') ? 'Y' : 'N';
+    $contract_abbreviation  = $row['contract_abbreviation']; // 合約簡稱
+    $m_viewed               = $row['viewed'];          // 檢視次數
 
     $Qry2 = "select file_id,caption,orderby
              from pjfiles_caption
@@ -111,7 +121,10 @@ $retval[] = array(
     $member_picture,          // 建立人頭像（50x50）
     $employee_name,           // 建立人姓名（優先取員工表，否則會員表）
     $employee_type,           // 建立人職稱 / 未在員工名單
-    $employee_team_id         // 所屬 team_id
+    $employee_team_id,         // 所屬 team_id
+    $Qry,
+    $show_new,
+    $contract_abbreviation
 );
     
 }
@@ -121,7 +134,10 @@ $retval[] = array(
 $mDB->remove();
 
 echo json_encode([
-    "data" => $retval
+  "query_date" => $get_dispatch_date,
+  "data" => $retval,
+  "offset" => $offset,
+  "show_new" => $show_new
 ]);
 
 ?>
