@@ -1,3 +1,4 @@
+
 <?php
 
 session_start();
@@ -35,7 +36,7 @@ $glat_time = sub_date(0);
 $time = sub_date(3);
 
 
-$show_public_pjshare = "";
+$show_To_dolist = "";
 
 
 $show_share_title = "工程任務分配 - 公告區";
@@ -58,27 +59,28 @@ $mDB2 = new MywebDB();
 // ORDER BY a.ontop DESC,a.dispatch_date DESC";
 
 $dispatch_date = isset($_GET['dispatch_date']) ? $_GET['dispatch_date'] : date('Y-m-d');
-// 抓當天公告
-$Qry = "SELECT a.*, b.employee_name, b.employee_type
-    FROM dispatch a
-    LEFT JOIN employee b ON b.member_no = a.makeby
-    WHERE a.dispatch_date = '$dispatch_date'
-      AND a.content <> ''
-      AND a.posted = 'Y'
-    ORDER BY a.ontop DESC, a.dispatch_date DESC
+// 抓代辦事項公告
+$Qry = "SELECT a.*,c.contract_abbreviation, b.employee_name, b.employee_type
+FROM dispatch a
+LEFT JOIN employee b ON b.member_no = a.makeby
+LEFT JOIN contract c ON c.contract_id = a.contract_id
+WHERE DATE(a.dispatch_date) = '$dispatch_date'
+  AND a.content <> ''
+  AND a.posted = 'Y'
+ORDER BY a.ontop DESC, a.dispatch_date DESC;
 ";
 $mDB->query($Qry);
 
 $show_public_pjshare = "";
-$show_test = "";
+$to_do_list_share = "";
 
-$show_test =<<<EOT
+
+// 非同步抓去當日工單
+$show_public_pjshare =<<<EOT
 <div class="mx-auto pt-3 text-center" style="width:100%;max-width:1800px;margin-bottom:-20px;">
-  <div class="size24 weight text-center" style="margin-bottom:-15px;">$show_share_title</div>
-	
+  <div class="size24 weight text-center mb-4">$show_share_title</div>
+	<div class="d-flex justify-content-center align-items-center my-3">
 
-<div class="container my-4">
-  <div class="d-flex justify-content-center align-items-center my-3">
     <div class="btn-group" role="group" aria-label="Date navigation">
       <button type="button" class="btn btn-outline-primary" id="btn-prev">« 前一天</button>
       <button type="button" class="btn btn-outline-success" id="btn-today">今天</button>
@@ -90,15 +92,17 @@ $show_test =<<<EOT
     </div>
   </div>
 
+<div class="container my-4">
+
   <div id="show_public_pjshare"></div>
 </div>
 </div>
 EOT;
 
 
-$show_public_pjshare=<<<EOT
+$to_do_list_share=<<<EOT
 <div class="mx-auto pt-3 text-center" style="width:100%;max-width:1800px;margin-bottom:-20px;">
-  <div class="size24 weight text-center" style="margin-bottom:-15px;">$show_share_title</div>
+  <div class="size24 weight text-center" style="margin-bottom:-15px;">代辦事項</div>
 	
 </div>
 <div class="mx-auto text-center" style="width:100%;">
@@ -111,21 +115,21 @@ if ($mDB->rowCount() > 0) {
 while ($row = $mDB->fetchRow(2)) {
 
     // 1) 取出本筆派工主檔欄位
-    $m_auto_seq       = $row['auto_seq'];        // 主鍵流水號
-    $m_project_id     = $row['project_id'];      // 專案 ID
-    $m_auth_id        = $row['auth_id'];         // 權限/公司(或部門)代號
-    $m_dispatch_id    = $row['dispatch_id'];     // 派工單號
-    $m_dispatch_date  = $row['dispatch_date'];   // 派工日期
+    $m_auto_seq             = $row['auto_seq'];        // 主鍵流水號
+    $m_project_id           = $row['project_id'];      // 專案 ID
+    $m_auth_id              = $row['auth_id'];         // 權限/公司(或部門)代號
+    $m_dispatch_id          = $row['dispatch_id'];     // 派工單號
+    $m_dispatch_date        = $row['dispatch_date'];   // 派工日期
     // 內容、工作安全提示、待辦：先做 HTML decode，再以自訂的 nl2br_skip_html 處理換行（保留內嵌 HTML）
-    $m_content        = nl2br_skip_html(htmlspecialchars_decode($row['content']));
-    $m_task_safety_tips = nl2br_skip_html(htmlspecialchars_decode($row['task_safety_tips']));
-    $m_todolist       = nl2br_skip_html(htmlspecialchars_decode($row['todolist']));
-    $m_makeby         = $row['makeby'];          // 建立人（member_no）
-    $m_ontop          = $row['ontop'];           // 是否置頂(Y/N)
-    // 以 date2before2(…) 將最後異動時間轉成人類可讀字串（如「3 小時前」）
-    $m_last_modify    = date2before2(strtotime($row['last_modify']));
-
-    $m_viewed         = $row['viewed'];          // 檢視次數
+    $m_content              = nl2br_skip_html(htmlspecialchars_decode($row['content']));
+    $m_task_safety_tips     = nl2br_skip_html(htmlspecialchars_decode($row['task_safety_tips']));
+    $m_todolist             = nl2br_skip_html(htmlspecialchars_decode($row['todolist']));
+    $m_makeby               = $row['makeby'];          // 建立人（member_no）
+    $m_ontop                = $row['ontop'];           // 是否置頂(Y/N)
+    $m_last_modify          = date2before2(strtotime($row['last_modify']));
+    $show_new               = strtotime($row['last_modify']) > strtotime('-1 day') ? 'Y' : 'N';
+    $contract_abbreviation  = $row['contract_abbreviation']; // 合約簡稱
+    $m_viewed               = $row['viewed'];          // 檢視次數
 
     // 2) 檢視次數區塊：>0 才顯示眼睛圖標與數字
     $show_viewed = "";
@@ -137,7 +141,9 @@ while ($row = $mDB->fetchRow(2)) {
     $show_new = "";
     // 注意：$m_last_modify 是人類可讀字串，與 $time（應為時間戳）比較可能有型別/語意問題，見文末建議
     if ($m_last_modify >= $time) {
-        $show_new = "<img src=\"images/png/New18a.png\">";
+        $show_new = "<img src=\"images/png/New18a.png\"><span class=\"inline weight text-start text-nowrap me-2 mb-2\">$m_dispatch_date</span>";
+    }else{
+        $show_new = "<span class=\"inline weight text-start text-nowrap me-2 mb-2\">$m_dispatch_date</span>";
     }
 
     // 4) 詳細頁連結 URL（帶入主鍵、專案、權限與來源 fm=dispatch）
@@ -218,7 +224,8 @@ EOT;
     // 8) 內容摘要，只有在 content 不為空時才輸出
     $show_excerpt = "";
     if (!empty($m_content))
-        $show_excerpt .= "<div class=\"text-start\">$m_content</div>";
+        $show_excerpt .= "<div class=\"text-start fs-5 fw-bold\">$m_content</div>";
+      
 
     // 9) 小型預覽區（目前此變數未被使用）
     $pre_image = <<<EOT
@@ -257,14 +264,19 @@ EOT;
     }
 
     // 12) 最終卡片 HTML：標題列（派工日期與單號）、內文摘要、底部人員資訊、附件資訊、檢視數、置頂標記等
-    $show_public_pjshare .= <<<EOT
+    $to_do_list_share .= <<<EOT
 <div class="card inline m-2 mt-4 p-0 border $border_color" style="width:100%;max-width:360px;">
     <div class="card-body p-0">
         <div class="card-header $bg_color">
             <div class="p-1">
                 $toolsbtn
                 <a href="$m_url">
-                <div class="text-start vbottom"><span class="size16 blue02 weight vbottom">$m_dispatch_date</span>&nbsp;&nbsp;<span class="size12 red weight vbottom">(#{$m_dispatch_id})</span></div>
+                <div class="text-start vbottom">
+                  <span class="size16 weight vbottom" style="color:#e6821fff; font-weight:600;"
+                    <i class="bi bi-list-task me-1"></i> 
+                    $contract_abbreviation
+                  </span>
+                </div>
                 </a>
             </div>
         </div>
@@ -293,13 +305,13 @@ EOT;
 
 }
 	
-$show_public_pjshare.=<<<EOT
+$to_do_list_share.=<<<EOT
 </div>
 EOT;
 	
 }else{
     // 無符合資料
-    $show_public_pjshare .= "
+    $to_do_list_share .= "
     <div class=\"alert alert-warning text-center fw-bold shadow-sm rounded-3 p-4 my-3\" style=\"font-size:16px;\">
         📢 目前無任何公告資料！
     </div>";
@@ -469,8 +481,9 @@ $shortcuts
 
 
 <div class="w-100 pb-5">
-	<!--$show_public_pjshare -->
-  $show_test 
+  $show_public_pjshare 
+	$to_do_list_share
+
 </div>
 
 
@@ -481,9 +494,7 @@ $show_slider
 <div class="w-100 p-2">
 	$show_pub_marquee_important
 </div>
-<div class="w-100 pb-5">
-$show_test
-</div>
+
 <script>
   // Initialize Masonry after all images have loaded
   window.onload = function() {
@@ -520,8 +531,10 @@ EOT;
 
 $frist_container=<<<EOT
 <div style="margin: 0 0 10px 0;">$shortcuts</div>
-$show_homeTop1920
-$show_public_pjshare
+  $show_homeTop1920
+  $show_public_pjshare
+  $to_do_list_share
+
 <div class="w-100 p-2">
 	$show_pub_marquee_important
 </div>
@@ -779,7 +792,8 @@ function loadDispatch(dayOffset) {
         }
 
         // 內容摘要 / 檢視次數 / 置頂
-        var show_excerpt = m_content ? '<div class="text-start">' + m_content + '</div>' : '';
+        var show_excerpt = m_content ? '<div class="text-start fs-5 fw-bold">' + m_content + '</div>' : '';
+
         var show_viewed = m_viewed
           ? '<div class="inline size12 me-3"><i class="bi bi-eye"></i>&nbsp;' + m_viewed + '</div>'
           : '';
